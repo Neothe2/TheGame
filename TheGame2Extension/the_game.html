@@ -3,70 +3,55 @@
 
 <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Neon Square</title>
     <meta name="description"
-        content="Fast-paced neon cyberpunk platformer set in a dynamic sci-fi cityscape with stylized combat and wall jumps." />
+        content="Fast-paced neon noir platformer set in a rain-soaked industrial skyline with razor-sharp combat, parries, and impact frames." />
     <meta property="og:title" content="Neon Square" />
     <meta property="og:description"
-        content="Fast-paced neon cyberpunk platformer set in a dynamic sci-fi cityscape with stylized combat and wall jumps." />
+        content="Fast-paced neon noir platformer set in a rain-soaked industrial skyline with razor-sharp combat, parries, and impact frames." />
     <style>
-        /* --- RESET & LAYOUT --- */
-        * {
+        /* --- RESET & STAGE --- */
+        *, *::before, *::after {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
 
+        :root {
+            --gold: #ffe64d;
+            --cyan: #48e8f5;
+            --crimson: #ff2d55;
+            --amber: #ff9c2a;
+            --ink: #070a11;
+            --panel: rgba(7, 10, 17, 0.55);
+            --font-ui: "Bahnschrift", "DIN Alternate", "Franklin Gothic Medium", "Arial Narrow", "Segoe UI", sans-serif;
+            --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", ui-monospace, monospace;
+        }
+
         html, body {
-            width: 800px;
-            height: 450px;
-            margin: 0;
-            padding: 0;
-            background: #050505;
+            width: 100%;
+            height: 100%;
+            background: #04060b;
             overflow: hidden;
             display: flex;
             justify-content: center;
             align-items: center;
-            color: #fff;
-            font-family: "Segoe UI", sans-serif;
+            color: #eef2f7;
+            font-family: var(--font-ui);
             user-select: none;
-        }
-
-        #popout-btn {
-            position: absolute;
-            top: 10px;
-            left: 10px;
-            font-size: 11px;
-            color: #00f3ff;
-            background: rgba(0, 0, 0, 0.75);
-            border: 1px solid rgba(0, 243, 255, 0.4);
-            border-radius: 4px;
-            padding: 4px 9px;
-            cursor: pointer;
-            z-index: 50;
-            font-family: monospace;
-            user-select: none;
-            transition: all 0.15s;
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            line-height: 1;
-        }
-
-        #popout-btn:hover {
-            background: rgba(0, 243, 255, 0.25);
-            border-color: #00f3ff;
-            color: #fff;
-            box-shadow: 0 0 10px rgba(0, 243, 255, 0.4);
+            -webkit-font-smoothing: antialiased;
         }
 
         #game-container {
             position: relative;
             width: 800px;
             height: 450px;
-            background: #000;
-            box-shadow: 0 0 50px rgba(0, 243, 255, 0.1);
+            background: #060912;
+            box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(120, 170, 210, 0.14);
             overflow: hidden;
+            transform-origin: center center;
+            flex-shrink: 0;
         }
 
         canvas {
@@ -74,131 +59,132 @@
             top: 0;
             left: 0;
             display: block;
-            width: 100%;
-            height: 100%;
-            background: #0a0a10;
+            width: 800px;
+            height: 450px;
+            background: #060912;
             cursor: none;
             z-index: 0;
         }
 
-        /* UI HUD */
+        /* --- MINIMAL DIEGETIC HUD --- */
         #ui-layer {
             position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
+            inset: 0;
             z-index: 10;
             pointer-events: none;
+            transition: opacity 0.18s ease;
         }
 
-        #ui-panel {
+        #ui-layer.hitstop-dim {
+            opacity: 0.25;
+        }
+
+        /* Top-Left: Vitals & Mobility */
+        #hud-vitals {
             position: absolute;
-            top: 20px;
-            right: 20px;
-            width: 220px;
-            height: auto;
-            background: rgba(0, 0, 0, 0.6);
-            border: 1px solid rgba(255, 255, 255, 0.3);
-            border-radius: 10px;
-            padding: 15px;
+            top: 14px;
+            left: 16px;
             display: flex;
             flex-direction: column;
-            justify-content: center;
-            gap: 12px;
+            gap: 6px;
         }
 
-        .ui-row {
+        .hp-row {
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            font-size: 12px;
-            font-weight: bold;
+            gap: 8px;
         }
 
-        .label {
-            color: #fff;
-            margin-right: 10px;
-            min-width: 70px;
+        .hp-track {
+            position: relative;
+            width: 158px;
+            height: 9px;
+            background: rgba(5, 8, 15, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            transform: skewX(-16deg);
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
         }
 
-        .hp-container {
-            flex-grow: 1;
-            height: 12px;
-            background: rgba(0, 0, 0, 0.5);
-            border: 1px solid rgba(255, 255, 255, 0.1);
+        #hp-drain {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.92);
+            transform-origin: left center;
         }
 
         #hp-fill {
+            position: relative;
             height: 100%;
             width: 100%;
-            background-color: #ffff00;
-            transition: width 0.1s linear, background-color 0.2s;
+            background: linear-gradient(90deg, #ffd026, #fff078);
+            transition: background 0.15s;
         }
 
-        .weapon-info {
-            display: flex;
-            flex-direction: column;
-            align-items: flex-end;
-            width: 100%;
+        #hp-fill.low {
+            background: linear-gradient(90deg, #d9143f, #ff4769);
         }
 
-        #weapon-name {
+        #hp-val {
+            font-family: var(--font-mono);
             font-size: 10px;
-            color: #aaa;
-            margin-bottom: 4px;
-            text-transform: uppercase;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            color: rgba(235, 242, 250, 0.85);
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+            min-width: 28px;
+        }
+
+        .mobility-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .pip-group {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .pip-tag {
+            font-family: var(--font-mono);
+            font-size: 8px;
+            font-weight: 700;
             letter-spacing: 1px;
-        }
-
-        .cd-container {
-            width: 100px;
-            height: 6px;
-            background: rgba(0, 0, 0, 0.5);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-        }
-
-        #cd-fill {
-            height: 100%;
-            width: 100%;
-            background-color: #00f3ff;
-            transition: width 0.1s linear;
-        }
-
-        #shrine-cd-fill {
-            height: 100%;
-            width: 100%;
-            background-color: #ff0055;
-            transition: width 0.1s linear;
+            color: rgba(200, 215, 232, 0.55);
+            margin-right: 1px;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
         }
 
         .pips-container {
             display: flex;
-            gap: 5px;
+            gap: 3px;
             align-items: center;
         }
 
         .pip {
             position: relative;
-            width: 18px;
-            height: 10px;
-            background-color: #20242e;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 2px;
+            width: 14px;
+            height: 5px;
+            background: rgba(12, 16, 26, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            transform: skewX(-18deg);
             overflow: hidden;
-            transition: background-color 0.1s, box-shadow 0.1s, border-color 0.1s;
+            transition: background-color 0.08s, border-color 0.08s;
         }
 
         .pip.jump-active {
-            background-color: #ffff00;
-            border-color: #ffff00;
-            box-shadow: 0 0 6px #ffff00;
+            background: var(--gold);
+            border-color: #fff6ad;
+            box-shadow: 0 0 6px rgba(255, 230, 77, 0.55);
         }
 
         .pip.dash-active {
-            background-color: #00f3ff;
-            border-color: #00f3ff;
-            box-shadow: 0 0 7px #00f3ff;
+            background: var(--cyan);
+            border-color: #b7fbff;
+            box-shadow: 0 0 7px rgba(72, 232, 245, 0.6);
         }
 
         .pip.dash-active .pip-fill {
@@ -206,141 +192,385 @@
         }
 
         .pip.dash-charging {
-            background-color: #12151d;
-            border-color: rgba(0, 243, 255, 0.4);
+            border-color: rgba(72, 232, 245, 0.42);
         }
 
         .pip-fill {
             position: absolute;
-            top: 0;
-            left: 0;
-            height: 100%;
+            inset: 0;
             width: 0%;
-            background-color: #00f3ff;
-            opacity: 0.85;
-            transition: width 0.05s linear;
+            background: rgba(72, 232, 245, 0.7);
         }
 
-        /* CINEMATIC & FADE */
-        #cinematic-layer {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
+        /* Overdrive Slim Gauge */
+        #overdrive-badge {
+            display: none;
+            align-items: center;
+            gap: 6px;
+            width: 158px;
+        }
+
+        #overdrive-badge.active {
+            display: flex;
+        }
+
+        .od-label {
+            font-family: var(--font-mono);
+            font-size: 8px;
+            font-weight: 800;
+            letter-spacing: 1.5px;
+            color: var(--gold);
+            text-shadow: 0 0 8px rgba(255, 230, 77, 0.6);
+            white-space: nowrap;
+        }
+
+        .od-track {
+            flex: 1;
+            height: 4px;
+            background: rgba(20, 16, 4, 0.8);
+            border: 1px solid rgba(255, 230, 77, 0.65);
+            transform: skewX(-16deg);
+            overflow: hidden;
+        }
+
+        #od-fill {
             height: 100%;
-            z-index: 20;
-            pointer-events: none;
+            width: 100%;
+            background: linear-gradient(90deg, #ffae00, #fff48a);
+        }
+
+        /* Top-Right: Floating Style Rank & Wave Readout */
+        #hud-style {
+            position: absolute;
+            top: 10px;
+            right: 16px;
             display: flex;
             flex-direction: column;
-            justify-content: space-between;
-            opacity: 0;
-            transition: opacity 0.5s ease;
+            align-items: flex-end;
+            gap: 2px;
         }
 
-        #cinematic-layer.active {
-            opacity: 1;
+        .style-head {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
         }
 
-        .cine-bar {
-            width: 100%;
-            height: 0;
-            background-color: #000;
-            transition: height 0.5s ease;
+        #style-title {
+            font-family: var(--font-mono);
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: rgba(200, 212, 226, 0.62);
+            text-transform: uppercase;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
         }
 
-        #cinematic-layer.active .cine-bar {
-            height: 60px;
+        #style-badge {
+            font-size: 32px;
+            font-weight: 900;
+            line-height: 0.92;
+            font-style: italic;
+            color: #7c899e;
+            letter-spacing: -1px;
+            text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.85), 0 0 14px currentColor;
+            transform-origin: right center;
+            transition: color 0.16s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
-        #dialogue-box {
+        #style-badge.bump {
+            transform: scale(1.22) rotate(-3deg);
+        }
+
+        #style-badge.rank-up {
+            transform: scale(1.42) rotate(-5deg);
+        }
+
+        .style-meter-bg {
+            width: 104px;
+            height: 4px;
+            background: rgba(5, 8, 15, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            transform: skewX(-16deg);
+            overflow: hidden;
+        }
+
+        #style-fill {
+            height: 100%;
+            width: 0%;
+            background: #7c899e;
+            transition: background-color 0.15s;
+        }
+
+        .meta-line {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 3px;
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 700;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+        }
+
+        #score-val {
+            color: #edf3fa;
+            letter-spacing: 0.5px;
+        }
+
+        .meta-sep {
+            color: rgba(255, 255, 255, 0.25);
+        }
+
+        #wave-val {
+            color: var(--crimson);
+            letter-spacing: 0.5px;
+        }
+
+        #enemy-count-val {
+            color: var(--cyan);
+        }
+
+        /* Bottom-Left: Sleek Weapon & Shrine Rack */
+        #hud-dock {
             position: absolute;
-            bottom: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 600px;
-            background: rgba(0, 0, 0, 0.8);
-            border: 1px solid #fff;
-            padding: 20px;
-            text-align: center;
-            font-family: "Courier New", monospace;
+            bottom: 12px;
+            left: 16px;
+            display: flex;
+            align-items: flex-end;
+            gap: 5px;
+        }
+
+        .slot {
+            position: relative;
+            min-width: 48px;
+            padding: 4px 7px 6px;
+            background: rgba(6, 9, 16, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            transform: skewX(-12deg);
+            display: flex;
+            flex-direction: column;
+            gap: 1px;
+            overflow: hidden;
+            transition: border-color 0.12s, background 0.12s, transform 0.12s;
+        }
+
+        .slot > * {
+            transform: skewX(12deg);
+        }
+
+        .slot.active {
+            background: rgba(14, 24, 38, 0.88);
+            border-color: var(--cyan);
+            transform: skewX(-12deg) translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+        }
+
+        .slot.active.primed {
+            border-color: var(--gold);
+            box-shadow: 0 0 10px rgba(255, 230, 77, 0.32), 0 4px 12px rgba(0, 0, 0, 0.6);
+        }
+
+        .slot-key {
+            font-family: var(--font-mono);
+            font-size: 7px;
+            font-weight: 700;
+            color: rgba(200, 214, 230, 0.45);
+            letter-spacing: 0.5px;
+        }
+
+        .slot.active .slot-key {
+            color: var(--cyan);
+        }
+
+        .slot.active.primed .slot-key {
+            color: var(--gold);
+        }
+
+        .slot-name {
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.8px;
+            color: rgba(232, 239, 247, 0.58);
+        }
+
+        .slot.active .slot-name {
+            color: #ffffff;
+        }
+
+        .slot-bar {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 2px;
+            background: rgba(255, 255, 255, 0.08);
+            transform: none !important;
+        }
+
+        .slot-bar-fill {
+            height: 100%;
+            width: 100%;
+            background: var(--cyan);
+            transform-origin: left center;
+        }
+
+        .slot-shrine {
+            margin-left: 6px;
+            min-width: 64px;
+            border-color: rgba(255, 45, 85, 0.28);
+        }
+
+        .slot-shrine.ready {
+            border-color: var(--crimson);
+            background: rgba(34, 6, 14, 0.82);
+        }
+
+        .slot-shrine.ready .slot-name {
+            color: #ff6b86;
+        }
+
+        .slot-shrine.active-domain {
+            border-color: #ff6b86;
+            background: rgba(65, 8, 22, 0.9);
+            box-shadow: 0 0 14px rgba(255, 45, 85, 0.45);
+        }
+
+        #shrine-cd-fill {
+            background: var(--crimson);
+        }
+
+        /* Hidden compatibility anchors */
+        #weapon-name {
             display: none;
         }
 
-        #cinematic-layer.active #dialogue-box {
-            display: block;
-        }
-
-        #fade-overlay {
+        /* Bottom-Right: Minimal Controls & Audio */
+        #hud-bottom-right {
             position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: #000;
-            z-index: 30;
-            opacity: 0;
+            bottom: 12px;
+            right: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            z-index: 25;
+        }
+
+        #controls-hint {
+            font-family: var(--font-mono);
+            font-size: 8.5px;
+            letter-spacing: 0.4px;
+            color: rgba(210, 224, 240, 0.48);
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
             pointer-events: none;
-            transition: opacity 1s ease;
+            transition: opacity 0.6s ease;
         }
 
-        #fade-overlay.black {
-            opacity: 1;
+        #controls-hint.dimmed {
+            opacity: 0.22;
         }
 
+        #audio-toggle {
+            font-family: var(--font-mono);
+            font-size: 8.5px;
+            font-weight: 700;
+            letter-spacing: 0.8px;
+            color: var(--cyan);
+            background: rgba(6, 9, 16, 0.68);
+            border: 1px solid rgba(72, 232, 245, 0.35);
+            padding: 3px 7px;
+            cursor: pointer;
+            pointer-events: auto;
+            transform: skewX(-12deg);
+            transition: background 0.14s, color 0.14s, border-color 0.14s;
+        }
+
+        #audio-toggle:hover {
+            background: rgba(72, 232, 245, 0.18);
+            border-color: var(--cyan);
+            color: #fff;
+        }
+
+        /* Upper-Center Wave Announcement Strip (never covers player!) */
         #wave-banner {
             position: absolute;
-            top: 40%;
+            top: 52px;
             left: 50%;
-            transform: translate(-50%, -50%) scale(0.8);
-            font-family: "Segoe UI", sans-serif;
+            transform: translate(-50%, -8px);
             text-align: center;
             pointer-events: none;
             opacity: 0;
-            transition: opacity 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            z-index: 25;
+            z-index: 22;
+            transition: opacity 0.26s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
         #wave-banner.show {
             opacity: 1;
-            transform: translate(-50%, -50%) scale(1.05);
+            transform: translate(-50%, 0);
+        }
+
+        .wave-title-wrap {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+        }
+
+        .wave-rule {
+            width: 38px;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(255, 45, 85, 0.9));
+        }
+
+        .wave-rule.right {
+            background: linear-gradient(90deg, rgba(255, 45, 85, 0.9), transparent);
+        }
+
+        #wave-banner.clear .wave-rule {
+            background: linear-gradient(90deg, transparent, rgba(72, 232, 245, 0.9));
+        }
+
+        #wave-banner.clear .wave-rule.right {
+            background: linear-gradient(90deg, rgba(72, 232, 245, 0.9), transparent);
         }
 
         #wave-title {
-            font-size: 34px;
+            font-size: 20px;
             font-weight: 900;
-            color: #ff0055;
-            text-shadow: 0 0 25px rgba(255, 0, 85, 0.85);
-            letter-spacing: 6px;
+            font-style: italic;
+            color: #fff;
+            letter-spacing: 5px;
             text-transform: uppercase;
+            text-shadow: 0 2px 14px rgba(255, 45, 85, 0.75), 0 1px 0 #000;
+        }
+
+        #wave-banner.clear #wave-title {
+            text-shadow: 0 2px 14px rgba(72, 232, 245, 0.75), 0 1px 0 #000;
         }
 
         #wave-sub {
-            font-size: 13px;
-            font-weight: bold;
-            color: #00f3ff;
-            letter-spacing: 3px;
+            font-family: var(--font-mono);
+            font-size: 9px;
+            font-weight: 700;
+            color: rgba(215, 230, 245, 0.78);
+            letter-spacing: 2.5px;
             text-transform: uppercase;
-            margin-top: 4px;
-            text-shadow: 0 0 10px rgba(0, 243, 255, 0.7);
+            margin-top: 2px;
+            text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
         }
 
-        /* BOSS HEALTH HUD */
+        /* Bottom-Center Slim Boss HUD */
         #boss-hud {
             position: absolute;
-            top: 15px;
+            bottom: 44px;
             left: 50%;
             transform: translateX(-50%);
-            width: 380px;
-            background: rgba(10, 5, 12, 0.85);
-            border: 1px solid #ff003c;
-            box-shadow: 0 0 20px rgba(255, 0, 60, 0.4);
-            border-radius: 6px;
-            padding: 8px 14px;
+            width: 340px;
             display: none;
             flex-direction: column;
-            gap: 4px;
+            gap: 3px;
             z-index: 20;
-            transition: opacity 0.3s;
+            pointer-events: none;
         }
 
         #boss-hud.active {
@@ -350,149 +580,68 @@
         .boss-header {
             display: flex;
             justify-content: space-between;
-            align-items: center;
-            font-size: 11px;
-            font-weight: 900;
+            align-items: baseline;
+            font-family: var(--font-mono);
+            font-size: 9px;
+            font-weight: 800;
             letter-spacing: 2px;
-            color: #ff003c;
+            color: #ff4769;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.95);
             text-transform: uppercase;
         }
 
+        #boss-phase-lbl {
+            color: rgba(255, 224, 150, 0.85);
+            font-size: 8px;
+        }
+
         .boss-bar-bg {
+            position: relative;
             width: 100%;
-            height: 8px;
-            background: rgba(0, 0, 0, 0.6);
-            border: 1px solid rgba(255, 0, 60, 0.3);
-            border-radius: 2px;
+            height: 7px;
+            background: rgba(8, 5, 10, 0.84);
+            border: 1px solid rgba(255, 45, 85, 0.55);
+            transform: skewX(-16deg);
             overflow: hidden;
+            box-shadow: 0 2px 12px rgba(255, 45, 85, 0.25);
+        }
+
+        #boss-hp-drain {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.9);
         }
 
         #boss-hp-fill {
+            position: relative;
             height: 100%;
             width: 100%;
-            background: linear-gradient(90deg, #ff0055, #ff5500);
-            box-shadow: 0 0 8px #ff0055;
-            transition: width 0.08s linear;
+            background: linear-gradient(90deg, #b80f37, #ff2d55, #ff7b3b);
         }
 
-        /* STYLE SYSTEM HUD */
-        .style-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-        }
-
-        #style-badge {
-            font-size: 18px;
-            font-weight: 900;
-            color: #888;
-            min-width: 32px;
-            text-align: center;
-            text-shadow: 0 0 8px currentColor;
-            transition: transform 0.15s ease, color 0.2s ease;
-        }
-
-        #style-badge.rank-up {
-            transform: scale(1.35);
-        }
-
-        .style-meter-bg {
-            flex-grow: 1;
-            height: 8px;
-            background: rgba(0, 0, 0, 0.5);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 2px;
-            overflow: hidden;
-        }
-
-        #style-fill {
-            height: 100%;
-            width: 0%;
-            background: #888;
-            transition: width 0.08s linear, background-color 0.2s;
-        }
-
-        /* CONTROLS HINT & AUDIO BUTTON */
-        #controls-hint {
+        .boss-phase-notch {
             position: absolute;
-            bottom: 8px;
-            left: 12px;
-            font-size: 10px;
-            color: rgba(255, 255, 255, 0.45);
-            letter-spacing: 0.5px;
-            z-index: 10;
-            pointer-events: none;
-            font-family: monospace;
+            left: 50%;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: rgba(0, 0, 0, 0.75);
+            z-index: 2;
         }
 
-        #audio-toggle {
-            position: absolute;
-            bottom: 8px;
-            right: 12px;
-            font-size: 10px;
-            color: #00f3ff;
-            background: rgba(0, 0, 0, 0.6);
-            border: 1px solid rgba(0, 243, 255, 0.4);
-            border-radius: 4px;
-            padding: 3px 8px;
-            cursor: pointer;
-            z-index: 25;
-            font-family: monospace;
-            user-select: none;
-            transition: background 0.15s;
-        }
-
-        #audio-toggle:hover {
-            background: rgba(0, 243, 255, 0.2);
-        }
-
-        /* OVERDRIVE BADGE */
-        #overdrive-badge {
-            display: none;
-            background: rgba(255, 230, 0, 0.2);
-            border: 1px solid #ffe600;
-            border-radius: 4px;
-            color: #ffe600;
-            font-size: 9px;
-            font-weight: 900;
-            letter-spacing: 1px;
-            text-align: center;
-            padding: 3px 0;
-            box-shadow: 0 0 10px rgba(255, 230, 0, 0.4);
-            animation: pulse-badge 0.6s infinite alternate;
-        }
-
-        #overdrive-badge.active {
-            display: block;
-        }
-
-        @keyframes pulse-badge {
-            from {
-                opacity: 0.8;
-            }
-
-            to {
-                opacity: 1;
-                transform: scale(1.02);
-            }
-        }
-
-        /* GAME OVER SCREEN */
+        /* Game Over Screen (Minimalist Noir Slash) */
         #gameover-overlay {
             position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(4, 4, 8, 0.92);
+            inset: 0;
+            background: radial-gradient(circle at center, rgba(16, 6, 12, 0.78), rgba(4, 5, 10, 0.94));
             display: none;
             flex-direction: column;
             justify-content: center;
             align-items: center;
             z-index: 50;
             opacity: 0;
-            transition: opacity 0.4s ease;
+            transition: opacity 0.28s ease;
         }
 
         #gameover-overlay.active {
@@ -500,190 +649,242 @@
             opacity: 1;
         }
 
+        .go-slash {
+            width: 260px;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--crimson), transparent);
+            margin-bottom: 12px;
+        }
+
         .go-title {
-            font-size: 32px;
+            font-size: 38px;
             font-weight: 900;
-            color: #ff0055;
+            font-style: italic;
+            color: #fff;
             letter-spacing: 8px;
-            text-shadow: 0 0 20px #ff0055;
-            margin-bottom: 6px;
+            text-shadow: -3px 0 0 rgba(255, 45, 85, 0.85), 3px 0 0 rgba(72, 232, 245, 0.55), 0 0 24px rgba(255, 45, 85, 0.45);
+            margin-bottom: 2px;
         }
 
         .go-subtitle {
-            font-size: 11px;
-            color: #888;
-            letter-spacing: 4px;
-            margin-bottom: 24px;
+            font-family: var(--font-mono);
+            font-size: 10px;
+            color: rgba(210, 222, 238, 0.58);
+            letter-spacing: 3.5px;
+            margin-bottom: 26px;
             text-transform: uppercase;
         }
 
         .go-stats {
             display: flex;
-            gap: 16px;
-            margin-bottom: 24px;
+            align-items: center;
+            gap: 0;
+            margin-bottom: 28px;
+            border-top: 1px solid rgba(255, 255, 255, 0.14);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+            padding: 12px 0;
         }
 
         .go-stat-card {
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            padding: 10px 16px;
-            border-radius: 6px;
+            padding: 2px 22px;
             text-align: center;
-            min-width: 85px;
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .go-stat-card:last-child {
+            border-right: none;
         }
 
         .go-stat-val {
-            font-size: 20px;
-            font-weight: bold;
-            color: #00f3ff;
-            font-family: monospace;
+            font-family: var(--font-mono);
+            font-size: 22px;
+            font-weight: 800;
+            color: #fff;
         }
 
         .go-stat-lbl {
-            font-size: 9px;
-            color: #777;
+            font-family: var(--font-mono);
+            font-size: 8px;
+            color: rgba(185, 200, 218, 0.55);
             text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-top: 4px;
+            letter-spacing: 1.5px;
+            margin-top: 3px;
         }
 
         .reboot-btn {
-            padding: 10px 28px;
-            background: #00f3ff;
-            color: #050505;
+            padding: 9px 26px;
+            background: var(--gold);
+            color: #070a11;
+            font-family: var(--font-ui);
             font-weight: 900;
-            font-size: 12px;
-            letter-spacing: 2px;
+            font-style: italic;
+            font-size: 13px;
+            letter-spacing: 2.5px;
             border: none;
-            border-radius: 4px;
             cursor: pointer;
-            box-shadow: 0 0 16px rgba(0, 243, 255, 0.5);
-            transition: transform 0.15s, background-color 0.15s, box-shadow 0.15s;
+            transform: skewX(-14deg);
+            transition: transform 0.12s, background-color 0.12s, color 0.12s;
         }
 
         .reboot-btn:hover {
             background: #ffffff;
-            box-shadow: 0 0 25px #00f3ff;
-            transform: scale(1.04);
+            transform: skewX(-14deg) scale(1.05);
+        }
+
+        .reboot-btn:active {
+            transform: skewX(-14deg) scale(0.97);
+        }
+
+        #popout-btn {
+            position: absolute;
+            top: 10px;
+            left: 222px;
+            transform: skewX(-12deg);
+            font-size: 8.5px;
+            font-family: var(--font-mono);
+            font-weight: 700;
+            letter-spacing: 0.9px;
+            color: var(--cyan);
+            background: rgba(6, 9, 16, 0.72);
+            border: 1px solid rgba(72, 232, 245, 0.35);
+            padding: 3px 7px;
+            cursor: pointer;
+            z-index: 40;
+            transition: background 0.14s, color 0.14s, border-color 0.14s;
+        }
+        #popout-btn:hover {
+            background: rgba(72, 232, 245, 0.2);
+            border-color: var(--cyan);
+            color: #fff;
         }
     </style>
 </head>
 
 <body>
     <div id="game-container">
-        <button id="popout-btn" title="Pop out into separate window">⤢ Popout</button>
+        <button id="popout-btn" title="Open in standalone window">&#x2922; POPOUT</button>
         <canvas id="game" width="800" height="450"></canvas>
 
-        <!-- Wave Announcement Banner -->
+        <!-- Upper-Center Wave Banner -->
         <div id="wave-banner">
-            <div id="wave-title">Wave 1</div>
-            <div id="wave-sub">// FIRST CONTACT</div>
+            <div class="wave-title-wrap">
+                <div class="wave-rule"></div>
+                <div id="wave-title">WAVE 1</div>
+                <div class="wave-rule right"></div>
+            </div>
+            <div id="wave-sub">FIRST CONTACT</div>
         </div>
 
-        <!-- Boss Health HUD -->
+        <!-- Bottom-Center Slim Boss HUD -->
         <div id="boss-hud">
             <div class="boss-header">
-                <span id="boss-name">NEMESIS // APEX WARFRAME</span>
-                <span id="boss-phase-lbl">PHASE 1</span>
+                <span id="boss-name">NEMESIS</span>
+                <span id="boss-phase-lbl">PHASE I</span>
             </div>
             <div class="boss-bar-bg">
+                <div id="boss-hp-drain"></div>
                 <div id="boss-hp-fill"></div>
+                <div class="boss-phase-notch"></div>
             </div>
         </div>
 
-        <!-- Controls Hint & Audio Toggle -->
-        <div id="controls-hint">WASD Move | Shift Dash | LMB Fire | 1/2/3 Swap | G Shrine | R Reboot | P Audio</div>
-        <div id="audio-toggle" title="Click or press [P] to toggle sound">SFX: ON</div>
-
-        <!-- Main UI HUD -->
+        <!-- Minimal Corner HUD -->
         <div id="ui-layer">
-            <div id="ui-panel">
-                <!-- Style Rank -->
-                <div class="style-row">
-                    <span id="style-badge">D</span>
-                    <div class="style-meter-bg">
-                        <div id="style-fill"></div>
-                    </div>
-                </div>
-
-                <!-- Score -->
-                <div class="ui-row">
-                    <span class="label">Score</span>
-                    <span id="score-val"
-                        style="color: #00f3ff; font-family: monospace; font-size: 13px; font-weight: bold;">0</span>
-                </div>
-
-                <!-- Player Health -->
-                <div class="ui-row"><span class="label">HP</span>
-                    <div class="hp-container">
+            <div id="hud-vitals">
+                <div class="hp-row">
+                    <div class="hp-track">
+                        <div id="hp-drain"></div>
                         <div id="hp-fill"></div>
                     </div>
+                    <span id="hp-val">500</span>
                 </div>
-
-                <!-- Wall Jumps & Dashes -->
-                <div class="ui-row"><span class="label">Wall Jumps</span>
-                    <div id="jumps-container" class="pips-container"></div>
-                </div>
-                <div class="ui-row"><span class="label">Dashes</span>
-                    <div id="dashes-container" class="pips-container"></div>
-                </div>
-
-                <!-- Overdrive Status Badge -->
-                <div id="overdrive-badge">⚡ OVERDRIVE FRENZY ⚡</div>
-
-                <!-- Weapon Slot -->
-                <div class="ui-row"><span class="label">Weapon</span>
-                    <div class="weapon-info"><span id="weapon-name">UZI</span>
-                        <div class="cd-container">
-                            <div id="cd-fill"></div>
-                        </div>
+                <div class="mobility-row">
+                    <div class="pip-group">
+                        <span class="pip-tag">WJ</span>
+                        <div id="jumps-container" class="pips-container"></div>
+                    </div>
+                    <div class="pip-group">
+                        <span class="pip-tag">DS</span>
+                        <div id="dashes-container" class="pips-container"></div>
                     </div>
                 </div>
-
-                <!-- Shrine Slot -->
-                <div class="ui-row"><span class="label">Shrine (G)</span>
-                    <div class="weapon-info">
-                        <div class="cd-container">
-                            <div id="shrine-cd-fill"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="ui-divider" style="border-top: 1px solid rgba(255, 255, 255, 0.15); margin: 4px 0;"></div>
-
-                <!-- Wave & Enemies Counter -->
-                <div class="ui-row"><span class="label">Wave</span><span id="wave-val"
-                        style="color: #ff0055; font-family: monospace; font-size: 13px; font-weight: bold;">Wave
-                        1</span></div>
-                <div class="ui-row"><span class="label">Enemies</span><span id="enemy-count-val"
-                        style="color: #00f3ff; font-family: monospace; font-size: 13px; font-weight: bold;">6</span>
+                <div id="overdrive-badge">
+                    <span class="od-label">OVERDRIVE</span>
+                    <div class="od-track"><div id="od-fill"></div></div>
                 </div>
             </div>
+
+            <div id="hud-style">
+                <div class="style-head">
+                    <span id="style-title">DULL</span>
+                    <span id="style-badge">D</span>
+                </div>
+                <div class="style-meter-bg">
+                    <div id="style-fill"></div>
+                </div>
+                <div class="meta-line">
+                    <span id="score-val">0</span>
+                    <span class="meta-sep">/</span>
+                    <span id="wave-val">W1</span>
+                    <span class="meta-sep">&middot;</span>
+                    <span id="enemy-count-val">6</span>
+                </div>
+            </div>
+
+            <div id="hud-dock">
+                <span id="weapon-name">UZI</span>
+                <div class="slot active" id="slot-0">
+                    <span class="slot-key">1</span>
+                    <span class="slot-name">UZI</span>
+                    <div class="slot-bar"><div class="slot-bar-fill" id="slot-bar-0"></div></div>
+                </div>
+                <div class="slot" id="slot-1">
+                    <span class="slot-key">2</span>
+                    <span class="slot-name">SHOT</span>
+                    <div class="slot-bar"><div class="slot-bar-fill" id="slot-bar-1"></div></div>
+                </div>
+                <div class="slot" id="slot-2">
+                    <span class="slot-key">3</span>
+                    <span class="slot-name">BLADE</span>
+                    <div class="slot-bar"><div class="slot-bar-fill" id="slot-bar-2"></div></div>
+                </div>
+                <div class="slot slot-shrine ready" id="slot-shrine">
+                    <span class="slot-key">G</span>
+                    <span class="slot-name">SHRINE</span>
+                    <div class="slot-bar"><div class="slot-bar-fill" id="shrine-cd-fill"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="hud-bottom-right">
+            <div id="controls-hint">AD Move &middot; W/Space Jump &middot; Shift Dash &middot; LMB Fire &middot; 1-3 Swap &middot; G Shrine &middot; R Reset</div>
+            <div id="audio-toggle" title="Toggle sound [P]">SFX ON</div>
         </div>
 
         <!-- Game Over Overlay -->
         <div id="gameover-overlay">
-            <div class="go-title">SYSTEM FAILURE</div>
-            <div class="go-subtitle">Combat Frame Neutralized</div>
+            <div class="go-slash"></div>
+            <div class="go-title">OFFLINE</div>
+            <div class="go-subtitle">Frame Signal Lost</div>
             <div class="go-stats">
                 <div class="go-stat-card">
                     <div class="go-stat-val" id="go-wave-val">1</div>
-                    <div class="go-stat-lbl">Wave Reached</div>
+                    <div class="go-stat-lbl">Wave</div>
                 </div>
                 <div class="go-stat-card">
                     <div class="go-stat-val" id="go-kills-val">0</div>
-                    <div class="go-stat-lbl">Hostiles Purged</div>
+                    <div class="go-stat-lbl">Kills</div>
                 </div>
                 <div class="go-stat-card">
-                    <div class="go-stat-val" id="go-rank-val" style="color: #ff0055;">D</div>
-                    <div class="go-stat-lbl">Max Style</div>
+                    <div class="go-stat-val" id="go-rank-val" style="color: #ff2d55;">D</div>
+                    <div class="go-stat-lbl">Peak Style</div>
                 </div>
                 <div class="go-stat-card">
                     <div class="go-stat-val" id="go-score-val">0</div>
-                    <div class="go-stat-lbl">Total Score</div>
+                    <div class="go-stat-lbl">Score</div>
                 </div>
             </div>
-            <button class="reboot-btn" id="reboot-btn">REBOOT SYSTEM [R]</button>
+            <button class="reboot-btn" id="reboot-btn">REBOOT [R]</button>
         </div>
     </div>
 
