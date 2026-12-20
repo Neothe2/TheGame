@@ -498,7 +498,15 @@
                 canvas.addEventListener("wheel", (e) => { e.preventDefault(); if (Math.abs(e.deltaY) > 4) this.wheelDelta += e.deltaY > 0 ? 1 : -1; }, { passive: false });
                 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
             }
-            _norm(e) { const k = e.key.toLowerCase(); return k === " " ? "space" : k; }
+            _norm(e) {
+                const c = e.code || "";
+                if (c.startsWith("Digit") && c.length === 6) return c[5];
+                if (c.startsWith("Key") && c.length === 4) return c[3].toLowerCase();
+                if (c === "Space") return "space";
+                if (c === "ShiftLeft" || c === "ShiftRight") return "shift";
+                const k = e.key.toLowerCase();
+                return k === " " ? "space" : k;
+            }
             _onKeyDown(e) {
                 const k = this._norm(e);
                 if (k === "space" || k.startsWith("arrow")) e.preventDefault();
@@ -506,7 +514,11 @@
                 this.keys[k] = true; this.hasInteracted = true;
                 if (window.gameInstance && window.gameInstance.sound) window.gameInstance.sound.init();
             }
-            _onKeyUp(e) { this.keys[this._norm(e)] = false; }
+            _onKeyUp(e) {
+                const k = this._norm(e);
+                if (k === "shift" && e.shiftKey) return;
+                this.keys[k] = false;
+            }
             _onMouseMove(e) {
                 const r = this.canvas.getBoundingClientRect();
                 if (r.width > 0 && r.height > 0) {
@@ -1362,26 +1374,10 @@
                     const pull = 18 + this.charge * 18;
                     const fx = cx - Math.cos(this.angle) * pull;
                     const fy = cy - Math.sin(this.angle) * pull;
-                    const jAmt = this.state === "peak" ? (this.peakTicks < 22 ? 3.2 : 1.6) : (this.charge > 0.7 ? 1.2 : 0);
+                    const jAmt = this.state === "peak" ? (this.peakTicks < 22 ? 2.8 : 1.5) : (this.charge > 0.7 ? 1.1 : 0);
                     const jx = jAmt > 0 ? Utils.rand(-jAmt, jAmt) : 0;
                     const jy = jAmt > 0 ? Utils.rand(-jAmt, jAmt) : 0;
-                    // Converging charge ring while blue; draining hold-window arc while yellow!
-                    if (!hitstop && this.state === "peak") {
-                        const rem = Utils.clamp(this.peakTicks / this.holdWindowMax, 0, 1);
-                        ctx.save();
-                        ctx.strokeStyle = rem < 0.3 && Math.floor(this.peakTicks / 3) % 2 === 0 ? "#ffffff" : "#ffe64d";
-                        ctx.lineWidth = 2.6; ctx.globalAlpha = 0.85;
-                        ctx.beginPath(); ctx.arc(fx, fy, 28, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * rem); ctx.stroke();
-                        ctx.restore();
-                    } else if (!hitstop && this.windupTicks > this.tapThreshold) {
-                        const r = Utils.lerp(42, 16, this.charge);
-                        ctx.save();
-                        ctx.strokeStyle = "#36b8ff";
-                        ctx.lineWidth = 1.8; ctx.globalAlpha = 0.35 + this.charge * 0.55;
-                        ctx.beginPath(); ctx.arc(fx, fy, r, 0, Math.PI * 2); ctx.stroke();
-                        ctx.restore();
-                    }
-                    // Hide fist silhouette briefly while tapping (< tapThreshold) so taps feel snappy
+                    // Pure diegetic fist: blue while charging, turns yellow & vibrates when ready (no loading circle!)
                     if (this.windupTicks >= 4 || this.state === "peak") {
                         this._drawGauntlet(ctx, fx + jx, fy + jy, this.angle, this.isYellow, 0.92, this.state === "peak" ? 1.15 : 0.95 + this.charge * 0.14);
                     }
