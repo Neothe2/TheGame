@@ -1080,16 +1080,26 @@
 
         // ================== CAMERA ==================
         class Camera {
-            constructor() { this.x = 0; this.y = 650; this.trauma = 0; this.kickX = 0; this.kickY = 0; this.zoom = 1.0; this.shakeX = 0; this.shakeY = 0; this.shakeRot = 0; this.time = 0; }
+            constructor() {
+                this.x = 0; this.y = 650; this.trauma = 0; this.kickX = 0; this.kickY = 0; this.zoom = 1.0; this.shakeX = 0; this.shakeY = 0; this.shakeRot = 0; this.time = 0;
+                this.prevX = this.x; this.prevY = this.y; this.prevKickX = 0; this.prevKickY = 0; this.prevZoom = 1.0; this.prevShakeX = 0; this.prevShakeY = 0; this.prevShakeRot = 0;
+            }
             shake(amount) { const a = Utils.clamp(amount / 18, 0.08, 1.0); this.trauma = Math.min(1.0, Math.max(this.trauma, a * 0.92) + a * 0.18); }
             kick(vx, vy) { this.kickX = Utils.clamp(this.kickX + vx, -26, 26); this.kickY = Utils.clamp(this.kickY + vy, -22, 22); }
             punchZoom(a) { this.zoom = Math.max(this.zoom, 1.0 + a); }
             snapTo(t, vw, vh) {
                 this.x = Utils.clamp(t.x + t.width / 2 - vw / 2, 0, Config.WORLD.WIDTH - vw);
                 this.y = Utils.clamp(t.y + t.height / 2 - vh / 2, 0, Config.WORLD.HEIGHT - vh);
-                this.trauma = 0; this.kickX = 0; this.kickY = 0; this.zoom = 1.0;
+                this.trauma = 0; this.kickX = 0; this.kickY = 0; this.zoom = 1.0; this.shakeX = 0; this.shakeY = 0; this.shakeRot = 0;
+                this.prevX = this.x; this.prevY = this.y; this.prevKickX = 0; this.prevKickY = 0; this.prevZoom = 1.0; this.prevShakeX = 0; this.prevShakeY = 0; this.prevShakeRot = 0;
+            }
+            snapshotPrev() {
+                this.prevX = this.x; this.prevY = this.y;
+                this.prevKickX = this.kickX; this.prevKickY = this.kickY; this.prevZoom = this.zoom;
+                this.prevShakeX = this.shakeX; this.prevShakeY = this.shakeY; this.prevShakeRot = this.shakeRot;
             }
             update(target, mouse, vw, vh, inHitstop = false, chronoActive = false) {
+                this.snapshotPrev();
                 this.time++;
                 let lx = 0, ly = 0;
                 if (mouse && mouse.hasMoved) {
@@ -1720,7 +1730,7 @@
                     if (segD < Math.max(e.width, e.height) * 0.65 + 26) {
                         this.hitList.add(e); this.gustList.add(e);
                         this.hitAny = true;
-                        if (e.typeName === "skitterer") { e.punt(Math.cos(this.angle) * 26, Math.sin(this.angle) * 18 - 4, ctxObj, "fist"); continue; }
+                        if (e.typeName === "skitterer") { e.chargeFromFist(Math.cos(this.angle) * 26, Math.sin(this.angle) * 18 - 4, ctxObj, true); continue; }
                         e.takeDamage(165, { x: cx, y: cy, angle: this.angle, isMelee: true, isSpin: true, isElectric: true, weapon: "fist" });
                         const kbS = e.typeName === "boss" ? 0.35 : (e.typeName === "juggernaut" ? 0.85 : 1.0);
                         e.dx = Math.cos(this.angle) * 24 * kbS;
@@ -1743,6 +1753,10 @@
                     if (d < gustRange && off < gustHalfArc) {
                         this.gustList.add(e);
                         const falloff = 1 - (d / gustRange) * 0.45;
+                        if (e.typeName === "skitterer") {
+                            e.chargeFromFist(Math.cos(this.angle) * 20 * falloff, (Math.sin(this.angle) * 10 - 4.0) * falloff, ctxObj, false);
+                            continue;
+                        }
                         const kbS = e.typeName === "boss" ? 0.25 : 1.0;
                         e.dx += Math.cos(this.angle) * 16.5 * falloff * kbS;
                         e.dy += (Math.sin(this.angle) * 8 - 4.0) * falloff * kbS;
@@ -1933,22 +1947,35 @@
         }
 
         class Shotgun extends Weapon {
-            constructor() { super("Chrono Shot", "shot", 38, false); this.recoil = 0; this.isCharging = false; this.charge = 0; }
+            constructor() { super("Chrono Shot", "shot", 38, false); this.recoil = 0; this.isCharging = false; this.charge = 0; this.minStartChrono = 40; this.awaitingLowChronoRelease = false; }
             update(ctxObj, owner, ts = 1.0) { super.update(ctxObj, owner, ts); if (this.recoil > 0) this.recoil = Math.max(0, this.recoil - 0.9 * Math.max(0.5, ts)); }
-            cancelCharge() { this.isCharging = false; this.charge = 0; }
+            cancelCharge() { this.isCharging = false; this.charge = 0; this.awaitingLowChronoRelease = false; }
             handleCharge(ctxObj, owner) {
                 const input = ctxObj.input;
-                const wantHold = input.mouse.down && this.canAttack() && owner.chronoEnergy > 2;
+                const canEnterChrono = owner.chronoEnergy >= this.minStartChrono;
+                const wantHold = input.mouse.down && this.canAttack() && (this.isCharging ? owner.chronoEnergy > 0 : canEnterChrono);
                 if (wantHold) {
+                    this.awaitingLowChronoRelease = false;
                     if (!this.isCharging) { this.isCharging = true; this.charge = 0; ctxObj.game.sound.playChronoEnter(); }
                     this.charge = Math.min(1, this.charge + 0.042);
                     owner.chronoEnergy = Math.max(0, owner.chronoEnergy - 1.15);
                     if (owner.chronoEnergy <= 0) this._releaseBlast(ctxObj, owner);
-                } else if (this.isCharging) this._releaseBlast(ctxObj, owner);
-                else if (input.isMousePressed() && this.canAttack()) { input.consumeMousePress(); this.charge = 0; this._releaseBlast(ctxObj, owner); }
+                } else if (this.isCharging) {
+                    this._releaseBlast(ctxObj, owner);
+                } else if (this.canAttack()) {
+                    if (input.isMousePressed() && !canEnterChrono) {
+                        input.consumeMousePress();
+                        this.awaitingLowChronoRelease = true;
+                    }
+                    if (this.awaitingLowChronoRelease && (!input.mouse.down || input.consumeMouseRelease())) {
+                        this.awaitingLowChronoRelease = false;
+                        this.charge = 0;
+                        this._releaseBlast(ctxObj, owner);
+                    }
+                }
             }
             _releaseBlast(ctxObj, owner) {
-                const ch = this.charge; this.isCharging = false; this.charge = 0;
+                const ch = this.charge; this.isCharging = false; this.charge = 0; this.awaitingLowChronoRelease = false;
                 ctxObj.input.consumeMousePress(); ctxObj.input.consumeMouseRelease();
                 this.cooldownTimer = owner.overdriveTimer > 0 ? 22 : this.cooldownTime; this.recoil = 10;
                 const cx = owner.x + 12, cy = owner.y + 12;
@@ -2111,6 +2138,11 @@
                     const ex = e.x + e.width / 2, ey = e.y + e.height / 2;
                     if (Utils.distToSegment(ex, ey, this.beamX1, this.beamY1, this.beamX2, this.beamY2) <= halfW + Math.max(e.width, e.height) * 0.52) {
                         this.beamHitSet.add(e);
+                        if (e.typeName === "skitterer") {
+                            e.chargeFromRail(this.beamAng, ctxObj);
+                            ctxObj.game.triggerHitmarker(true);
+                            continue;
+                        }
                         e.takeDamage(230, { x: this.beamX1, y: this.beamY1, angle: this.beamAng, isRail: true, isElectric: true, weapon: "rail" });
                         const kbS = e.typeName === "boss" ? 0.3 : 1.0;
                         e.dx += Math.cos(this.beamAng) * 18 * kbS;
@@ -2354,6 +2386,9 @@
                     if (w instanceof Railgun) w.cancelWindup();
                 }
                 this.owner.currentWeapon = this.katana;
+                // Fully frenzied (Overdrive) throughout Sword Awakening
+                this.owner.overdriveTimer = 360;
+                this.owner.chronoEnergy = this.owner.chronoMax;
                 ctxObj.game.sound.playBladeUltStart();
                 ctxObj.game.triggerImpact(10, this.owner.x + 12, this.owner.y + 12, -0.35, "katana");
                 ctxObj.camera.shake(14); ctxObj.camera.punchZoom(0.065);
@@ -2364,9 +2399,11 @@
             update(ctxObj, ts) {
                 if (this.isActive) {
                     this.timer--;
+                    this.owner.overdriveTimer = 360; // Keep Frenzy/Overdrive pinned at full throughout
                     this.katana.update(ctxObj, this.owner, ts);
                     if (this.timer <= 0) {
                         this.isActive = false;
+                        this.owner.overdriveTimer = 360; // Refill bar to full on end, then naturally deplete
                         this.owner.currentWeapon = this.owner.weapons[this.owner.weaponIndex];
                         ctxObj.game.sound.playBladeUltEnd();
                         ctxObj.particles.emitShockwave(this.owner.x + 12, this.owner.y + 12, 48, "#48e8f5", 0.14);
@@ -2381,7 +2418,7 @@
         // ================== BASE ENTITIES ==================
         class Entity {
             constructor(x, y, w, h, color) {
-                this.x = x; this.y = y; this.width = w; this.height = h; this.color = color;
+                this.x = x; this.y = y; this.prevX = x; this.prevY = y; this.width = w; this.height = h; this.color = color;
                 this.dx = 0; this.dy = 0; this.onGround = false; this.onWall = false;
                 this.scaleX = 1; this.scaleY = 1; this.tilt = 0; this.facing = "right";
                 this.isDashing = false; this.hitFlashTimer = 0; this.hasEyes = false;
@@ -2474,7 +2511,7 @@
                 if (this.wallJumpLockTimer > 0) this.wallJumpLockTimer--;
                 this.blinkTimer--; if (this.blinkTimer < -6) this.blinkTimer = Math.floor(Utils.rand(110, 220));
                 if (!(this.currentWeapon instanceof Shotgun && this.currentWeapon.isCharging)) {
-                    this.chronoEnergy = Math.min(this.chronoMax, this.chronoEnergy + 0.36);
+                    this.chronoEnergy = Math.min(this.chronoMax, this.chronoEnergy + 0.62);
                 }
 
                 this.updateAnimation(ts);
@@ -3028,14 +3065,47 @@
                 super(x, y, 16, 16, Config.COLORS.SKITTERER, 38, "skitterer");
                 this.speedMult = 1.04; this.countdownTimer = 0; this.countdownMax = 54;
                 this.isCountingDown = false; this.legPhase = Math.random() * 6; this.isPunted = false;
+                this.chargeState = "normal"; // "normal" | "punt" | "fist" | "rail"
             }
             punt(vx, vy, ctxObj, tag = "shot") {
-                if (this.isDead) return;
-                this.isPunted = true; this.isCountingDown = true; this.countdownTimer = Math.max(this.countdownTimer, 40);
+                if (this.isDead || this.chargeState === "rail") return;
+                this.isPunted = true;
+                if (this.chargeState !== "fist") this.chargeState = "punt";
+                this.isCountingDown = true; this.countdownTimer = Math.max(this.countdownTimer, 40);
                 this.dx = vx; this.dy = vy;
                 ctxObj.game.sound.playPunt();
-                ctxObj.particles.emitShockwave(this.x + 8, this.y + 8, 38, "#ffad29", 0.14);
+                ctxObj.particles.emitShockwave(this.x + 8, this.y + 8, 38, this.chargeState === "fist" ? "#ffe64d" : "#ffad29", 0.14);
                 ctxObj.game.styleSystem.addPoints(180, "PUNT!", ctxObj, this.x + 8, this.y - 10, tag);
+            }
+            chargeFromFist(vx, vy, ctxObj, isDirect = true) {
+                if (this.isDead || this.chargeState === "rail") return;
+                this.isPunted = true; this.chargeState = "fist";
+                this.isCountingDown = true;
+                this.countdownMax = Math.max(this.countdownMax, 46);
+                this.countdownTimer = Math.max(this.countdownTimer, 44);
+                this.dx = vx; this.dy = vy;
+                ctxObj.game.sound.playPunt();
+                ctxObj.particles.emitShockwave(this.x + 8, this.y + 8, 52, "#ffe64d", 0.11);
+                ctxObj.particles.emitDirectionalSparks(this.x + 8, this.y + 8, Math.atan2(vy, vx), "#ffe64d", isDirect ? 12 : 6, 0.7, 9);
+                ctxObj.game.styleSystem.addPoints(isDirect ? 240 : 190, "CHARGED!", ctxObj, this.x + 8, this.y - 10, "fist");
+            }
+            chargeFromRail(ang, ctxObj) {
+                if (this.isDead || this.chargeState === "rail") return;
+                this.isPunted = true; this.chargeState = "rail";
+                this.isCountingDown = true;
+                this.countdownMax = 14; this.countdownTimer = 14;
+                this.dx = Math.cos(ang) * 20; this.dy = Math.sin(ang) * 14 - 2;
+                ctxObj.particles.emitShockwave(this.x + 8, this.y + 8, 72, "#72f5ff", 0.1);
+                ctxObj.particles.emitDirectionalSparks(this.x + 8, this.y + 8, ang, "#72f5ff", 16, 0.85, 11);
+                ctxObj.game.styleSystem.addPoints(320, "OVERCHARGED!", ctxObj, this.x + 8, this.y - 12, "rail");
+            }
+            _getBlastConfig() {
+                switch (this.chargeState) {
+                    case "rail": return { r: 285, pDmg: 0, eDmg: 360, kb: 1.8, col: "#48e8f5", flash: "#72f5ff", shake: 30, zoom: 0.08, tag: "rail", label: "RAIL NUKE!", pts: 420, impact: "rail" };
+                    case "fist": return { r: 215, pDmg: 16, eDmg: 175, kb: 1.45, col: "#ffe64d", flash: "#ffe64d", shake: 24, zoom: 0.055, tag: "fist", label: "SOLAR BOOM!", pts: 280, impact: "fist" };
+                    case "punt": return { r: 180, pDmg: 0, eDmg: 80, kb: 1.0, col: "#ffad29", flash: "#ffad29", shake: 20, zoom: 0.04, tag: "punt", label: "STRIKE!", pts: 180, impact: "parry" };
+                    default:     return { r: 155, pDmg: 60, eDmg: 35, kb: 0.65, col: "#ff6f22", flash: "#ff6f22", shake: 18, zoom: 0.03, tag: null, label: "CHAIN", pts: 90, impact: null };
+                }
             }
             _think(ctxObj, ts) {
                 const p = ctxObj.game.player; if (p.isDead) return;
@@ -3062,38 +3132,77 @@
             _explode(ctxObj, isPuntKill = false) {
                 if (this.isDead) return;
                 this.isDead = true; this.markedForDeletion = true;
-                const cx = this.x + 8, cy = this.y + 8, blastR = isPuntKill ? 210 : 155;
-                ctxObj.camera.shake(isPuntKill ? 22 : 16); ctxObj.camera.punchZoom(isPuntKill ? 0.05 : 0.025);
-                ctxObj.game.flashAlpha = 0.25; ctxObj.game.flashColor = isPuntKill ? "#ffe64d" : "#ff6f22";
-                ctxObj.particles.emitExplosion(cx, cy, "#ffad29", 30, 1.5); ctxObj.particles.emitShards(cx, cy, "#ffad29", 10, 0, -4);
-                ctxObj.particles.emitSmoke(cx, cy, "#383d4a", 7, 3); ctxObj.particles.emitShockwave(cx, cy, blastR, isPuntKill ? "#ffe64d" : "#ff6f22", 0.07);
-                ctxObj.particles.emitDecal(cx, cy, 20, "#050508"); ctxObj.game.sound.playExplosion(isPuntKill ? 1.45 : 1.25);
+                if (this.chargeState === "normal" && isPuntKill) this.chargeState = "punt";
+                const cfg = this._getBlastConfig();
+                const cx = this.x + 8, cy = this.y + 8, blastR = cfg.r;
+                const powered = this.chargeState !== "normal";
+                ctxObj.camera.shake(cfg.shake); ctxObj.camera.punchZoom(cfg.zoom);
+                ctxObj.game.flashAlpha = this.chargeState === "rail" ? 0.34 : 0.25; ctxObj.game.flashColor = cfg.flash;
+                ctxObj.particles.emitExplosion(cx, cy, cfg.col, this.chargeState === "rail" ? 42 : 30, this.chargeState === "rail" ? 1.85 : 1.5);
+                ctxObj.particles.emitShards(cx, cy, cfg.col, this.chargeState === "rail" ? 16 : 10, 0, -4);
+                ctxObj.particles.emitSmoke(cx, cy, "#383d4a", 7, 3);
+                ctxObj.particles.emitShockwave(cx, cy, blastR, cfg.flash, this.chargeState === "rail" ? 0.055 : 0.07);
+                ctxObj.particles.emitDecal(cx, cy, this.chargeState === "rail" ? 28 : 20, "#050508");
+                ctxObj.game.sound.playExplosion(this.chargeState === "rail" ? 1.7 : (powered ? 1.45 : 1.25));
                 const p = ctxObj.game.player;
-                if (!p.isDead && !isPuntKill && Utils.dist(cx, cy, p.x + 12, p.y + 12) < blastR) {
-                    p.takeDamage(28); const a = Math.atan2(p.y + 12 - cy, p.x + 12 - cx); p.dx += Math.cos(a) * 14; p.dy += Math.sin(a) * 11 - 4;
+                if (!p.isDead && cfg.pDmg > 0 && Utils.dist(cx, cy, p.x + 12, p.y + 12) < blastR) {
+                    p.takeDamage(cfg.pDmg);
+                    const a = Math.atan2(p.y + 12 - cy, p.x + 12 - cx);
+                    const pKb = this.chargeState === "fist" ? 0.7 : 1.0;
+                    p.dx += Math.cos(a) * 14 * pKb; p.dy += (Math.sin(a) * 11 - 4) * pKb;
                 }
                 let hits = 0;
                 for (const o of ctxObj.game.enemies) {
                     if (o === this || o.isDead) continue;
-                    if (Utils.dist(cx, cy, o.x + o.width / 2, o.y + o.height / 2) < blastR) { hits++; o.takeDamage(isPuntKill ? 190 : 120, { x: cx, y: cy, isOverload: true }); ctxObj.game.styleSystem.addPoints(isPuntKill ? 280 : 180, isPuntKill ? "STRIKE!" : "CHAIN", ctxObj, o.x + o.width / 2, o.y - 8, "punt"); }
+                    const ox = o.x + o.width / 2, oy = o.y + o.height / 2, dist = Utils.dist(cx, cy, ox, oy);
+                    if (dist < blastR) {
+                        hits++;
+                        const a = Math.atan2(oy - cy, ox - cx);
+                        const mass = o.typeName === "boss" ? 0.25 : (o.typeName === "juggernaut" ? 0.6 : 1.0);
+                        o.dx += Math.cos(a) * 14 * cfg.kb * mass;
+                        o.dy += (Math.sin(a) * 9 - 4) * cfg.kb * mass;
+                        o.takeDamage(cfg.eDmg, { x: cx, y: cy, angle: a, isOverload: true, isElectric: this.chargeState === "rail", isRail: this.chargeState === "rail", weapon: cfg.tag });
+                        ctxObj.game.styleSystem.addPoints(cfg.pts, cfg.label, ctxObj, ox, o.y - 8, cfg.tag || "punt");
+                    }
                 }
-                if (isPuntKill && hits > 0) { ctxObj.game.triggerImpact(9, cx, cy, -0.35, "parry"); ctxObj.game.player.heal(Math.min(24, hits * 10), ctxObj); }
-                this._handleDrops(ctxObj); ctxObj.game.onEnemyKilled(this, ctxObj, isPuntKill ? "punt" : null);
+                if (powered && hits > 0) {
+                    ctxObj.game.triggerImpact(this.chargeState === "rail" ? 12 : 9, cx, cy, -0.35, cfg.impact || "parry");
+                    ctxObj.game.player.heal(Math.min(28, hits * 10), ctxObj);
+                }
+                this._handleDrops(ctxObj); ctxObj.game.onEnemyKilled(this, ctxObj, cfg.tag);
             }
-            die(ctxObj) { if (!this.isDead && ctxObj) this._explode(ctxObj, this.isPunted); }
+            die(ctxObj, hitInfo = null) {
+                if (this.isDead || !ctxObj) return;
+                if (hitInfo && hitInfo.isRail) this.chargeState = "rail";
+                this._explode(ctxObj, this.isPunted);
+            }
             drawCustom(ctx, rs, tp, isHitstop) {
                 const cx = this.x + 8, cy = this.y + 8;
+                const isRail = this.chargeState === "rail", isFist = this.chargeState === "fist", isPunt = this.chargeState === "punt";
+                const cfg = this._getBlastConfig();
                 if (this.isCountingDown && !isHitstop) {
-                    const pct = 1 - this.countdownTimer / this.countdownMax, r = this.isPunted ? 210 : 155;
-                    ctx.save(); ctx.fillStyle = `rgba(255,65,25,${0.05 + pct * 0.14})`; ctx.beginPath(); ctx.arc(cx, cy, r * pct, 0, Math.PI * 2); ctx.fill();
-                    ctx.strokeStyle = this.isPunted ? "#ffe64d" : "rgba(255,95,30,0.45)"; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+                    const pct = Utils.clamp(1 - this.countdownTimer / Math.max(1, this.countdownMax), 0, 1), r = cfg.r;
+                    const fillRgba = isRail ? `rgba(72,232,245,${0.09 + pct * 0.22})` : (isFist ? `rgba(255,230,77,${0.07 + pct * 0.18})` : `rgba(255,65,25,${0.05 + pct * 0.14})`);
+                    ctx.save(); ctx.fillStyle = fillRgba; ctx.beginPath(); ctx.arc(cx, cy, r * pct, 0, Math.PI * 2); ctx.fill();
+                    ctx.strokeStyle = isRail ? "#72f5ff" : (isFist ? "#ffe64d" : (isPunt ? "#ffad29" : "rgba(255,95,30,0.45)"));
+                    ctx.lineWidth = isRail ? 2.4 : 1.6;
+                    ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
                 }
-                ctx.save(); ctx.translate(cx, cy); ctx.strokeStyle = isHitstop ? "#fff" : "#ff8c24"; ctx.lineWidth = 2;
+                ctx.save(); ctx.translate(cx, cy);
+                if ((isRail || isFist) && !isHitstop) {
+                    ctx.fillStyle = isRail ? "rgba(72,232,245,0.38)" : "rgba(255,230,77,0.35)";
+                    ctx.beginPath(); ctx.arc(0, 0, isRail ? 20 : 16, 0, Math.PI * 2); ctx.fill();
+                }
+                const legCol = isHitstop ? "#fff" : (isRail ? "#48e8f5" : (isFist ? "#ffe64d" : "#ff8c24"));
+                ctx.strokeStyle = legCol; ctx.lineWidth = 2;
                 for (let s = -1; s <= 1; s += 2) for (let k = 0; k < 2; k++) { const off = Math.sin(this.legPhase + k * Math.PI + s) * 3; ctx.beginPath(); ctx.moveTo(s * 6, -2 + k * 5); ctx.lineTo(s * 12, 5 + off); ctx.stroke(); }
                 const flash = this.isPunted || (this.isCountingDown && Math.floor(this.countdownTimer) % 6 < 3);
-                ctx.fillStyle = isHitstop ? "#000" : (flash ? "#fff" : (this.hitFlashTimer > 0 ? "#fff" : "#22140d"));
-                ctx.strokeStyle = isHitstop ? "#fff" : "#ffad29"; ctx.lineWidth = 1.6; ctx.fillRect(-8, -8, 16, 16); ctx.strokeRect(-8, -8, 16, 16);
-                ctx.fillStyle = flash ? "#ff2d55" : "#ffad29"; ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.fill();
+                const bodyFill = isHitstop ? "#000" : (isRail ? (Math.floor(this.countdownTimer) % 3 === 0 ? "#fff" : "#18a8ff") : (isFist ? (Math.floor(this.countdownTimer) % 4 === 0 ? "#fff" : "#ffda24") : (flash ? "#fff" : (this.hitFlashTimer > 0 ? "#fff" : "#22140d"))));
+                const rimCol = isHitstop ? "#fff" : (isRail ? "#9cfbff" : (isFist ? "#fff49e" : "#ffad29"));
+                const coreCol = isRail ? "#ffffff" : (isFist ? "#fff" : (flash ? "#ff2d55" : "#ffad29"));
+                ctx.fillStyle = bodyFill; ctx.strokeStyle = rimCol; ctx.lineWidth = (isRail || isFist) ? 2.2 : 1.6;
+                ctx.fillRect(-8, -8, 16, 16); ctx.strokeRect(-8, -8, 16, 16);
+                ctx.fillStyle = coreCol; ctx.beginPath(); ctx.arc(0, 0, (isRail || isFist) ? 4.4 : 3.6, 0, Math.PI * 2); ctx.fill();
                 ctx.restore(); if (this.showHealthBar && !isHitstop) rs._drawHealthBar(this);
             }
         }
@@ -3857,7 +3966,9 @@
                 this.hurtFlash = 0; this.flashAlpha = 0; this.flashColor = "#fff";
                 this.crosshairBloom = 0; this.hitmarkerTimer = 0; this.hitmarkerHeavy = false;
                 this.isGameOver = false; this.stats = { kills: 0, shotsFired: 0 };
-                this.fixedStepMs = 1000 / 60; this.accumulator = 0; this.lastFrameTime = performance.now();
+                this.fixedStepMs = 1000 / 60; this.maxElapsedMs = 250; this.maxSubSteps = 15;
+                this.accumulator = 0; this.lastFrameTime = null;
+                document.addEventListener("visibilitychange", () => { this.lastFrameTime = null; this.accumulator = 0; });
                 this.reset();
                 this.loop = this.loop.bind(this); requestAnimationFrame(this.loop);
             }
@@ -3903,6 +4014,7 @@
                 this.timeScale = 1.0; this.isChronoActive = false;
                 this.freezeFrames = 0; this.hitstopFrames = 0; this.impactData = null;
                 this.hurtFlash = 0; this.flashAlpha = 0; this.crosshairBloom = 0; this.hitmarkerTimer = 0;
+                this.accumulator = 0;
                 this.player = new Player(); this.enemies = [];
                 this.bulletManager.bullets = []; this.healthPackets = [];
                 this.particles.reset(); this.input.clearAllBuffers();
@@ -3912,6 +4024,12 @@
             }
             get context() {
                 return { input: this.input, camera: this.camera, particles: this.particles, level: this.level, physics: this.physics, bulletManager: this.bulletManager, game: this, sound: this.sound };
+            }
+            _syncPrevPositions() {
+                if (this.player) { this.player.prevX = this.player.x; this.player.prevY = this.player.y; }
+                for (let i = 0; i < this.enemies.length; i++) { const e = this.enemies[i]; e.prevX = e.x; e.prevY = e.y; }
+                for (let i = 0; i < this.healthPackets.length; i++) { const hp = this.healthPackets[i]; hp.prevX = hp.x; hp.prevY = hp.y; }
+                for (let i = 0; i < this.bulletManager.bullets.length; i++) { const b = this.bulletManager.bullets[i]; b.prevX = b.x; b.prevY = b.y; }
             }
             updateStep() {
                 this.time++;
@@ -3932,6 +4050,7 @@
                 if (this.hitmarkerTimer > 0) this.hitmarkerTimer--;
 
                 if (this.hitstopFrames > 0) {
+                    this._syncPrevPositions();
                     this.hitstopFrames--;
                     if (this.impactData) this.impactData.frame = this.hitstopFrames;
                     this.camera.update(this.player, this.input.mouse, 800, 450, true, this.isChronoActive);
@@ -3942,12 +4061,18 @@
                     return;
                 }
                 if (this.freezeFrames > 0) {
+                    this._syncPrevPositions();
                     this.freezeFrames--;
                     this.camera.update(this.player, this.input.mouse, 800, 450, true, this.isChronoActive);
                     this.input.tickFrame(true);
                     return;
                 }
                 if (this.input.consumePress("n")) for (const e of this.enemies) e.takeDamage(99999);
+
+                // Snapshot previous-step positions for frame-rate-independent render interpolation
+                if (this.player) { this.player.prevX = this.player.x; this.player.prevY = this.player.y; }
+                for (let i = 0; i < this.enemies.length; i++) { const e = this.enemies[i]; e.prevX = e.x; e.prevY = e.y; }
+                for (let i = 0; i < this.healthPackets.length; i++) { const hp = this.healthPackets[i]; hp.prevX = hp.x; hp.prevY = hp.y; }
 
                 this.camera.update(this.player, this.input.mouse, 800, 450, false, this.isChronoActive);
                 this.backdrop.update(false, ts);
@@ -3962,35 +4087,100 @@
                 this.ui.update(this.player, this);
                 this.input.tickFrame(false);
             }
-            draw() {
+            draw(alpha = 1) {
                 const ctx = this.ctx, w = 800, h = 450, isHitstop = this.hitstopFrames > 0;
                 const mode = this.impactData ? this.impactData.mode : "katana";
                 const shrineOn = this.player && this.player.shrine && this.player.shrine.isActive;
-                ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-                this.backdrop.draw(ctx, this.camera, w, h, isHitstop, mode, shrineOn, this.impactData);
-                this.renderer.begin(w, h);
-                this.renderer.drawLevel(this.level, isHitstop);
-                if (!isHitstop) this.particles.drawDecals(ctx);
-                this.player.shrine.draw(ctx, isHitstop);
-                const pc = { x: this.player.x + 12, y: this.player.y + 12 };
-                const aimW = this.input.mouse.hasMoved ? { x: this.input.mouse.x + this.camera.renderX, y: this.input.mouse.y + this.camera.renderY } : { x: pc.x + (this.player.facing === "right" ? 120 : -120), y: pc.y };
-                if (!isHitstop) for (const hp of this.healthPackets) hp.draw(ctx);
-                for (const e of this.enemies) this.renderer.drawEntity(e, pc, this.level.platforms, isHitstop);
-                if (!this.player.isDead) this.renderer.drawEntity(this.player, aimW, this.level.platforms, isHitstop);
-                this.particles.draw(ctx, isHitstop);
-                this.bulletManager.draw(this.renderer, isHitstop);
-                this.renderer.end();
-                this.backdrop.drawPostOverlay(ctx, w, h, isHitstop, this.hurtFlash, this.flashAlpha, this.flashColor, this.player && this.player.overdriveTimer > 0, this.isChronoActive, this.player && this.player.bladeUlt.isActive, this.impactData);
-                if (!isHitstop) {
-                    this.renderer.drawOffscreenIndicators(this.enemies, w, h);
-                    this.renderer.drawCursor(this.input.mouse, this.player, this.crosshairBloom, this.hitmarkerTimer, this.hitmarkerHeavy);
+                const useInterp = !isHitstop && alpha < 0.999;
+                const saved = [];
+                const cam = this.camera;
+                const savedCam = useInterp ? {
+                    x: cam.x, y: cam.y, kickX: cam.kickX, kickY: cam.kickY,
+                    zoom: cam.zoom, shakeX: cam.shakeX, shakeY: cam.shakeY, shakeRot: cam.shakeRot
+                } : null;
+                if (useInterp) {
+                    const cdx = cam.x - cam.prevX, cdy = cam.y - cam.prevY;
+                    if (cdx * cdx + cdy * cdy <= 160 * 160) {
+                        cam.x = cam.prevX + cdx * alpha;
+                        cam.y = cam.prevY + cdy * alpha;
+                    }
+                    cam.kickX = cam.prevKickX + (cam.kickX - cam.prevKickX) * alpha;
+                    cam.kickY = cam.prevKickY + (cam.kickY - cam.prevKickY) * alpha;
+                    cam.zoom = cam.prevZoom + (cam.zoom - cam.prevZoom) * alpha;
+                    cam.shakeX = cam.prevShakeX + (cam.shakeX - cam.prevShakeX) * alpha;
+                    cam.shakeY = cam.prevShakeY + (cam.shakeY - cam.prevShakeY) * alpha;
+                    cam.shakeRot = cam.prevShakeRot + (cam.shakeRot - cam.prevShakeRot) * alpha;
+
+                    const interpObj = (o) => {
+                        if (!o || o.prevX === undefined) return;
+                        const dx = o.x - o.prevX, dy = o.y - o.prevY;
+                        if (dx * dx + dy * dy <= 96 * 96) {
+                            saved.push(o, o.x, o.y);
+                            o.x = o.prevX + dx * alpha;
+                            o.y = o.prevY + dy * alpha;
+                        }
+                    };
+                    interpObj(this.player);
+                    for (let i = 0; i < this.enemies.length; i++) interpObj(this.enemies[i]);
+                    for (let i = 0; i < this.healthPackets.length; i++) interpObj(this.healthPackets[i]);
+                    for (let i = 0; i < this.bulletManager.bullets.length; i++) interpObj(this.bulletManager.bullets[i]);
+                }
+                try {
+                    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+                    this.backdrop.draw(ctx, this.camera, w, h, isHitstop, mode, shrineOn, this.impactData);
+                    this.renderer.begin(w, h);
+                    this.renderer.drawLevel(this.level, isHitstop);
+                    if (!isHitstop) this.particles.drawDecals(ctx);
+                    this.player.shrine.draw(ctx, isHitstop);
+                    const pc = { x: this.player.x + 12, y: this.player.y + 12 };
+                    const aimW = this.input.mouse.hasMoved ? { x: this.input.mouse.x + this.camera.renderX, y: this.input.mouse.y + this.camera.renderY } : { x: pc.x + (this.player.facing === "right" ? 120 : -120), y: pc.y };
+                    if (!isHitstop) for (const hp of this.healthPackets) hp.draw(ctx);
+                    for (const e of this.enemies) this.renderer.drawEntity(e, pc, this.level.platforms, isHitstop);
+                    if (!this.player.isDead) this.renderer.drawEntity(this.player, aimW, this.level.platforms, isHitstop);
+                    this.particles.draw(ctx, isHitstop);
+                    this.bulletManager.draw(this.renderer, isHitstop);
+                    this.renderer.end();
+                    this.backdrop.drawPostOverlay(ctx, w, h, isHitstop, this.hurtFlash, this.flashAlpha, this.flashColor, this.player && this.player.overdriveTimer > 0, this.isChronoActive, this.player && this.player.bladeUlt.isActive, this.impactData);
+                    if (!isHitstop) {
+                        this.renderer.drawOffscreenIndicators(this.enemies, w, h);
+                        this.renderer.drawCursor(this.input.mouse, this.player, this.crosshairBloom, this.hitmarkerTimer, this.hitmarkerHeavy);
+                    }
+                } finally {
+                    if (savedCam) {
+                        cam.x = savedCam.x; cam.y = savedCam.y;
+                        cam.kickX = savedCam.kickX; cam.kickY = savedCam.kickY;
+                        cam.zoom = savedCam.zoom;
+                        cam.shakeX = savedCam.shakeX; cam.shakeY = savedCam.shakeY; cam.shakeRot = savedCam.shakeRot;
+                    }
+                    for (let i = saved.length - 3; i >= 0; i -= 3) {
+                        saved[i].x = saved[i + 1];
+                        saved[i].y = saved[i + 2];
+                    }
                 }
             }
             loop(now) {
-                const elapsed = Math.min(50, Math.max(0, now - this.lastFrameTime));
-                this.lastFrameTime = now; this.accumulator += elapsed;
-                while (this.accumulator >= this.fixedStepMs) { this.updateStep(); this.accumulator -= this.fixedStepMs; }
-                this.draw();
+                if (this.lastFrameTime === null) {
+                    this.lastFrameTime = now;
+                    this.draw(1);
+                    requestAnimationFrame(this.loop);
+                    return;
+                }
+                const elapsed = Math.min(this.maxElapsedMs, Math.max(0, now - this.lastFrameTime));
+                this.lastFrameTime = now;
+                this.accumulator += elapsed;
+
+                let steps = 0;
+                while (this.accumulator >= this.fixedStepMs && steps < this.maxSubSteps) {
+                    this.updateStep();
+                    this.accumulator -= this.fixedStepMs;
+                    steps++;
+                }
+                // Drop excess time debt if we hit the stall safety cap so the loop can't spiral
+                if (steps >= this.maxSubSteps && this.accumulator >= this.fixedStepMs) {
+                    this.accumulator = 0;
+                }
+                const alpha = this.hitstopFrames > 0 ? 1 : Utils.clamp(this.accumulator / this.fixedStepMs, 0, 1);
+                this.draw(alpha);
                 requestAnimationFrame(this.loop);
             }
         }
