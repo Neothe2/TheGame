@@ -1,10 +1,17 @@
 {
   "hosting": {
-    "public": "public",
+    "public": ".",
     "ignore": [
       "firebase.json",
       "**/.*",
-      "**/node_modules/**"
+      "**/node_modules/**",
+      "*.md"
+    ],
+    "rewrites": [
+      {
+        "source": "/",
+        "destination": "/the_game.html"
+      }
     ]
   }
 }
